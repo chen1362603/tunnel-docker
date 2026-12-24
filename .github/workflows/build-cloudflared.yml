@@ -148,6 +148,8 @@ jobs:
             CLOUDFLARED_VERSION=${{ steps.release.outputs.version }}
             SOURCE_REPOSITORY=https://github.com/${{ github.repository }}
             SOURCE_REVISION=${{ github.sha }}
+          # alpine:latest is intentional: always re-resolve the newest base image.
+          pull: true
           cache-from: type=gha,scope=cloudflared
           cache-to: type=gha,mode=max,scope=cloudflared
           provenance: mode=max
