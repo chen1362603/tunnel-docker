@@ -251,6 +251,7 @@ python3 .github/scripts/cloudflared_release.py download \
 VERSION="$(python3 -c 'import json; print(json.load(open("release.json", encoding="utf-8"))["version"])')"
 
 docker buildx build \
+  --pull \
   --platform linux/amd64 \
   --load \
   --tag cloudflared-local:test \
@@ -267,6 +268,7 @@ docker run --rm cloudflared-local:test version
 VERSION="$(python3 -c 'import json; print(json.load(open("release.json", encoding="utf-8"))["version"])')"
 
 docker buildx build \
+  --pull \
   --platform linux/amd64,linux/arm64,linux/arm/v5,linux/arm/v7,linux/386 \
   --push \
   --tag "ghcr.io/chen1362603/cloudflared-docker:${VERSION}" \
@@ -291,7 +293,7 @@ docker buildx build \
 | :--- | :--- |
 | 镜像名或 Registry | 工作流 “Set image name and tags” 中的 `image=`，以及登录步骤的 Registry、用户名和令牌。默认仅使用 GHCR 与内置 Token。 |
 | 检查频率 | 工作流 `schedule` 的 cron 表达式（GitHub cron 使用 UTC）。 |
-| 固定 Alpine 基础镜像 | 将 `Dockerfile` 中的 `alpine:3.24` 换成带 digest 的引用。它只在构建阶段提取 CA 证书，不会进入最终运行时镜像。 |
+| Alpine 基础镜像 | `Dockerfile` 使用 `alpine:latest`，工作流通过 `pull: true` 在每次构建时重新解析最新稳定版；如需完全可复现，可改为固定版本或 digest。它只在构建阶段提取 CA 证书，不会进入最终运行时镜像。 |
 | 升级 Actions | 工作流中的 Action 固定到完整 commit SHA；升级时同时更新 SHA 与注释版本。 |
 
 ## 💡 常见问题
@@ -320,6 +322,15 @@ docker buildx build \
 <br/>
 
 顶部的“当前稳定版”徽章由 shields.io 读取 cloudflared 官方 Release 动态生成。官方发布新稳定版后，徽章会自动显示新版本号（去掉 shields 添加的前缀 `v` 即为 Docker 标签）；镜像命令使用 `latest`，本地构建则从解析出的 `release.json` 读取版本号，因此不会产生过期的文档。
+
+</details>
+
+<details>
+<summary><b>为什么 Alpine 使用 latest，而其他依赖尽量固定？</b></summary>
+
+<br/>
+
+Alpine 只出现在构建阶段，用于安装 `ca-certificates` 并提取 CA 根证书；最终镜像是 `scratch`，不会带入 Alpine 的 libc、shell 或 apk。因此这里特意使用 `alpine:latest`，让每次构建自动采用最新稳定版。工作流设置了 `pull: true`，本地示例使用 `--pull`，即使 GHA 构建缓存仍然存在，也会重新解析 Docker Hub 上 `alpine:latest` 的最新镜像摘要。代价是上游跨大版本时构建行为可能变化；如果未来更重视可复现性，可以改回 `alpine:3.25` 或 digest。
 
 </details>
 
