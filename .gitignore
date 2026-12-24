@@ -1,0 +1,5 @@
+__pycache__/
+tests/_scratch/
+release.json
+dist/
+.release/
