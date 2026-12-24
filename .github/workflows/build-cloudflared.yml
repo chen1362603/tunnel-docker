@@ -1,4 +1,4 @@
-name: Build cloudflared images
+name: Build tunnel-docker images
 
 on:
   schedule:
