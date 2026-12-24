@@ -1,0 +1,197 @@
+name: Build cloudflared images
+
+on:
+  schedule:
+    # GitHub cron is UTC. Check for a new upstream stable release every 6 hours.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "cloudflared release tag (for example 2026.12.2); empty means latest stable"
+        required: false
+        type: string
+        default: ""
+      force:
+        description: "Rebuild and overwrite tags even if this version is already published"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cloudflared-image-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test release resolver
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Resolve official cloudflared release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/cloudflared_release.py resolve \
+            --version "${INPUT_VERSION}" \
+            --output release.json \
+            --github-output "${GITHUB_OUTPUT}"
+
+      - name: Set image name and tags
+        id: image
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.version }}
+          IS_LATEST: ${{ steps.release.outputs.is_latest }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "name=${image}"
+            echo "tags<<CLOUDFLARED_TAGS"
+            echo "${image}:${RELEASE_TAG}"
+            if [ "${IS_LATEST}" = "true" ]; then
+              echo "${image}:latest"
+            fi
+            echo "CLOUDFLARED_TAGS"
+          } >> "${GITHUB_OUTPUT}"
+          {
+            echo "### cloudflared ${RELEASE_TAG}"
+            echo
+            echo "Image: \`${image}:${RELEASE_TAG}\`"
+            echo
+            echo "Platforms: \`${{ steps.release.outputs.platforms }}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Check whether a complete image for this version already exists
+        id: published
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          RELEASE_TAG: ${{ steps.release.outputs.version }}
+          IS_LATEST: ${{ steps.release.outputs.is_latest }}
+          FORCE_REBUILD: ${{ inputs.force == true }}
+        run: |
+          set -euo pipefail
+          exists=true
+          if [ "${FORCE_REBUILD}" != "true" ]; then
+            tags=("${IMAGE}:${RELEASE_TAG}")
+            if [ "${IS_LATEST}" = "true" ]; then
+              tags+=("${IMAGE}:latest")
+            fi
+            for tag in "${tags[@]}"; do
+              if docker buildx imagetools inspect "${tag}" --raw > existing-index.json 2>/dev/null \
+                 && python3 .github/scripts/cloudflared_release.py check-index \
+                      --metadata release.json --index existing-index.json; then
+                continue
+              fi
+              exists=false
+              echo "::notice::${tag} is missing, incomplete, or unreadable; it will be rebuilt."
+            done
+          else
+            exists=false
+          fi
+          echo "exists=${exists}" >> "${GITHUB_OUTPUT}"
+          if [ "${exists}" = "true" ]; then
+            {
+              echo "### Already published"
+              echo
+              echo "\`${IMAGE}:${RELEASE_TAG}\` already contains every required architecture; nothing was rebuilt."
+              echo
+              echo "To publish new layers or attestations for the same version, run the workflow manually with **force** checked."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Set up QEMU for architecture smoke tests
+        if: steps.published.outputs.exists == 'false'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+
+      - name: Download and verify official binaries
+        if: steps.published.outputs.exists == 'false'
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/cloudflared_release.py download \
+            --metadata release.json \
+            --directory dist
+
+      - name: Build and push multi-architecture image
+        if: steps.published.outputs.exists == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          platforms: ${{ steps.release.outputs.platforms }}
+          push: true
+          tags: ${{ steps.image.outputs.tags }}
+          build-args: |
+            CLOUDFLARED_VERSION=${{ steps.release.outputs.version }}
+            SOURCE_REPOSITORY=https://github.com/${{ github.repository }}
+            SOURCE_REVISION=${{ github.sha }}
+          cache-from: type=gha,scope=cloudflared
+          cache-to: type=gha,mode=max,scope=cloudflared
+          provenance: mode=max
+          sbom: true
+
+      - name: Smoke test every published architecture
+        if: steps.published.outputs.exists == 'false'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          RELEASE_TAG: ${{ steps.release.outputs.version }}
+          PLATFORMS: ${{ steps.release.outputs.platforms }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "${IMAGE}:${RELEASE_TAG}" --raw > published-index.json
+          python3 .github/scripts/cloudflared_release.py check-index \
+            --metadata release.json --index published-index.json
+          IFS=',' read -ra platforms <<< "${PLATFORMS}"
+          for platform in "${platforms[@]}"; do
+            echo "::group::Smoke test ${platform}"
+            output="$(docker run --rm --platform "${platform}" "${IMAGE}:${RELEASE_TAG}" version)"
+            printf '%s\n' "${output}"
+            grep -Fq "${RELEASE_TAG}" <<< "${output}"
+            echo "::endgroup::"
+          done
+
+      - name: Record published image
+        if: steps.published.outputs.exists == 'false'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          RELEASE_TAG: ${{ steps.release.outputs.version }}
+          PLATFORMS: ${{ steps.release.outputs.platforms }}
+          IS_LATEST: ${{ steps.release.outputs.is_latest }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Published"
+            echo
+            echo "\`${IMAGE}:${RELEASE_TAG}\`"
+            echo
+            echo "Platforms: \`${PLATFORMS}\`"
+            echo
+            if [ "${IS_LATEST}" = "true" ]; then
+              echo "\`latest\` was updated because this is the current official stable release."
+            else
+              echo "\`latest\` was not changed because this is not the current official stable release."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
