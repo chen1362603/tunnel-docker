@@ -19,7 +19,7 @@ from typing import Any, Iterable
 UPSTREAM_REPO = "cloudflare/cloudflared"
 API_ROOT = "https://api.github.com"
 DOWNLOAD_ROOT = f"https://github.com/{UPSTREAM_REPO}/releases/download"
-USER_AGENT = "cloudflared-multiarch-image-builder"
+USER_AGENT = "tunnel-docker-release-resolver"
 
 # Keep this mapping in sync with the TARGETARCH/TARGETVARIANT switch in
 # Dockerfile. The upstream meaning of the ARM builds is defined in
