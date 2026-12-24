@@ -1,0 +1,7 @@
+.git
+.github
+tests
+*.md
+release.json
+dist/*.part
+dist/**/__pycache__
