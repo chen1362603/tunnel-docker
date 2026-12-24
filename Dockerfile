@@ -3,7 +3,11 @@
 # Assemble the runtime root filesystem for each target platform. This stage is
 # pinned to the builder's native platform so it works even for targets that
 # have no usable Alpine base image (notably linux/arm/v5).
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS prepare
+#
+# Alpine is intentionally floating: alpine:latest is re-resolved on every build
+# (the workflow also sets pull: true) so the newest stable release is used.
+# hadolint ignore=DL3007
+FROM --platform=$BUILDPLATFORM alpine:latest AS prepare
 
 ARG TARGETARCH
 ARG TARGETVARIANT
@@ -14,8 +18,8 @@ COPY dist/ /dist/
 # .github/scripts/cloudflared_release.py. Upstream defines:
 #   cloudflared-linux-arm   with GOARM=5 -> linux/arm/v5
 #   cloudflared-linux-armhf with GOARM=7 -> linux/arm/v7
-# The Alpine patch release floats with the pinned minor tag, so do not pin an
-# apk package version that would break on the next Alpine security rebuild.
+# The Alpine release floats, so do not pin an apk package version that could
+# disappear from the current repository on the next upstream rebuild.
 # hadolint ignore=DL3018
 RUN apk add --no-cache ca-certificates \
  && mkdir -p /out/usr/local/bin /out/etc/ssl/certs \
