@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/cloudflare/cloudflared/releases">
-    <img src="https://img.shields.io/github/v/release/cloudflare/cloudflared?style=flat-square&label=%E5%BD%93%E5%89%8D%E7%A8%B3%E5%AE%9A%E7%89%88&logo=cloudflare&logoColor=white&color=F38020" alt="当前稳定版：cloudflared 官方最新稳定发布">
+    <img src="https://img.shields.io/github/v/release/cloudflare/cloudflared?style=flat-square&label=%E5%BD%93%E5%89%8D%E7%A8%B3%E5%AE%9A%E7%89%88&color=F38020" alt="当前稳定版：cloudflared 上游最新稳定发布">
   </a>
   <img src="https://img.shields.io/badge/platforms-5%20Linux%20architectures-F38020?style=flat-square&logo=linux&logoColor=white" alt="5 Linux architectures">
   <img src="https://img.shields.io/badge/runtime-scratch%20%C2%B7%20non--root-0F172A?style=flat-square&logo=docker&logoColor=white" alt="scratch runtime, non-root">
@@ -16,9 +16,12 @@
   <img src="https://img.shields.io/badge/automation-Actions%20%C2%B7%20every%206h-0F172A?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions every 6 hours">
 </p>
 
-<sub>官方二进制 · 无需自行编译 · 无需额外 Secrets</sub>
+<sub>上游官方二进制 · 无需自行编译 · 无需额外 Secrets</sub>
 
 </div>
+
+> [!WARNING]
+> **非官方项目**：本项目与 Cloudflare, Inc. 无任何关联，也未获得其认可或赞助。Cloudflare、cloudflared 等名称和商标归其各自权利人所有。本仓库仅自动打包 Cloudflare 公开发布的二进制，不使用 Cloudflare Logo 作为项目标识。
 
 > [!TIP]
 > **想直接使用？** 先到 **Actions → Build cloudflared images → Run workflow** 手动运行一次。
@@ -34,7 +37,7 @@
 | ⚡ | **自动跟随上游** | 直接读取官方 Releases API；上游发布新稳定版后，下一次定时运行自动构建并发布。 |
 | 🧩 | **真·全架构** | `amd64`、`arm64`、`arm/v5`、`arm/v7`、`386` 一次构建，以单个多架构镜像索引交付。 |
 | 🛡️ | **逐资产校验** | 必须找齐全部 5 个 Linux 资产；逐个核对大小与 GitHub 提供的 SHA-256，并生成 SBOM 与 provenance。 |
-| 🪶 | **极简运行时** | 基于 `scratch`，只保留静态二进制、CA 根证书和用户数据；没有 shell、包管理器或自动更新程序。 |
+| 🪶 | **极简运行时** | 基于 `scratch`，只保留静态二进制、CA 根证书、用户数据和许可证文本；没有 shell、包管理器或自动更新程序。 |
 | 🔁 | **防重复、防残缺** | 版本标签与 `latest` 都完整才跳过；索引缺少任一平台会自动重建，也可用 `force` 强制发布。 |
 | 🔐 | **零额外密钥** | 使用 Actions 内置的 `GITHUB_TOKEN` 推送 GHCR，不需要 Docker Hub 账号或 PAT。 |
 
@@ -170,11 +173,12 @@ flowchart TD
 
 ## 🐳 镜像内容与运行
 
-运行时镜像基于 **`scratch`**，只保留三样东西：
+运行时镜像基于 **`scratch`**，只保留以下内容：
 
 - 📦 官方 Release 的静态 `cloudflared` 二进制（上游构建信息显示 `CGO_ENABLED=0`）
 - 🔐 Alpine 提供的 CA 根证书，用于 HTTPS 证书校验
 - 👤 最小化的 `/etc/passwd`、`/etc/group`，包含 `nonroot`（`65532:65532`）和 `root`
+- 📜 项目与第三方许可证、版权声明文本，用于满足再分发时的署名和许可证要求
 
 不包含 shell、包管理器、编译工具或自动更新程序。镜像默认设置：
 
@@ -296,6 +300,28 @@ docker buildx build \
 | Alpine 基础镜像 | `Dockerfile` 使用 `alpine:latest`，工作流通过 `pull: true` 在每次构建时重新解析最新稳定版；如需完全可复现，可改为固定版本或 digest。它只在构建阶段提取 CA 证书，不会进入最终运行时镜像。 |
 | 升级 Actions | 工作流中的 Action 固定到完整 commit SHA；升级时同时更新 SHA 与注释版本。 |
 
+## 📜 许可证与第三方声明
+
+本项目自身的代码采用 [Apache License 2.0](LICENSE)。镜像中包含的第三方组件保留各自的版权和许可证：
+
+| 内容 | 许可证 | 来源与说明 |
+| :--- | :--- | :--- |
+| 本项目代码 | Apache-2.0 | 工作流、脚本、Dockerfile、测试与文档；完整条款见 [`LICENSE`](LICENSE) |
+| cloudflared 二进制 | Apache-2.0 | 直接使用 Cloudflare 官方 Release 资产，不修改二进制；版权归 Cloudflare, Inc. 及贡献者 |
+| Alpine CA 证书包 | MPL-2.0 AND MIT | 仅从构建阶段复制生成的 `ca-certificates.crt`，不随镜像分发 Alpine 的其他文件 |
+
+完整的来源、版权和许可证说明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，许可证原文位于 [`third_party/`](third_party/)。每个镜像还会把声明文件放在：
+
+```text
+/usr/share/doc/cloudflared-docker/LICENSE
+/usr/share/doc/cloudflared-docker/THIRD_PARTY_NOTICES.md
+/usr/share/licenses/third-party/cloudflared/LICENSE
+/usr/share/licenses/third-party/alpine-ca-certificates/MPL-2.0.txt
+/usr/share/licenses/third-party/alpine-ca-certificates/MIT.txt
+```
+
+Apache-2.0 允许再分发并附有许可证和声明义务，但**不会授予 Cloudflare 商标或 Logo 使用权**。本项目仅以文字方式指代上游产品及其兼容性，不代表 Cloudflare 官方或得到其背书。
+
 ## 💡 常见问题
 
 <details>
@@ -339,7 +365,7 @@ Alpine 只出现在构建阶段，用于安装 `ca-certificates` 并提取 CA �
 
 <br/>
 
-- ✅ **23 项 Python 单元测试**全部通过
+- ✅ **25 项 Python 单元测试**全部通过
 - ✅ `actionlint` + ShellCheck 检查工作流通过
 - ✅ `hadolint` 检查 Dockerfile 通过
 - ✅ 使用真实官方 Release 数据，5 个资产的下载、大小与 SHA-256 全部校验通过
@@ -351,7 +377,8 @@ Alpine 只出现在构建阶段，用于安装 `ca-certificates` 并提取 CA �
 
 <div align="center">
 
-<sub>本项目与 Cloudflare 官方无关，仅自动打包其公开发布的二进制。<br/>
+<sub>本项目为非官方项目，与 Cloudflare, Inc. 无关联，也未获其认可或赞助。<br/>
+仅自动打包官方公开发布的二进制；Cloudflare、cloudflared 等商标归其各自权利人所有。<br/>
 Built with ❤️ for self-hosters.</sub>
 
 </div>
