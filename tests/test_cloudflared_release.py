@@ -374,5 +374,33 @@ class DistributionComplianceTests(unittest.TestCase):
         )
 
 
+class WorkflowReleaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = (ROOT / ".github" / "workflows" / "build-cloudflared.yml").read_text(
+            encoding="utf-8"
+        )
+
+    def test_stable_build_can_create_a_v_prefixed_release_on_current_commit(self) -> None:
+        for expected in [
+            "contents: write",
+            "gh release view",
+            'git_tag="v${RELEASE_VERSION}"',
+            "gh release create",
+            '--target "${GITHUB_SHA}"',
+            "--notes-file",
+            "--latest",
+            "steps.release.outputs.is_latest == 'true'",
+        ]:
+            self.assertIn(expected, self.workflow)
+
+    def test_release_creation_is_idempotent_and_retried_when_missing(self) -> None:
+        self.assertIn("id: github_release", self.workflow)
+        self.assertIn("steps.github_release.outputs.exists == 'false'", self.workflow)
+        self.assertIn(
+            "(steps.release.outputs.is_latest == 'true' && steps.github_release.outputs.exists == 'false')",
+            self.workflow,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
