@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>☁️ cloudflared · Docker</h1>
+<h1>☁️ tunnel-docker</h1>
 
 <p><strong>让 cloudflared 全架构镜像，自动跟随官方发布。</strong></p>
 
@@ -24,7 +24,7 @@
 > **非官方项目**：本项目与 Cloudflare, Inc. 无任何关联，也未获得其认可或赞助。Cloudflare、cloudflared 等名称和商标归其各自权利人所有。本仓库仅自动打包 Cloudflare 公开发布的二进制，不使用 Cloudflare Logo 作为项目标识。
 
 > [!TIP]
-> **想直接使用？** 先到 **Actions → Build cloudflared images → Run workflow** 手动运行一次。
+> **想直接使用？** 先到 **Actions → Build tunnel-docker images → Run workflow** 手动运行一次。
 > 之后工作流每 6 小时自动检查上游，发布新版本标签并同步 `latest`，无需再手工操作。
 
 > [!NOTE]
@@ -54,7 +54,7 @@
 
 ### ② 手动触发第一次发布
 
-打开仓库的 **Actions → Build cloudflared images → Run workflow**，保持：
+打开仓库的 **Actions → Build tunnel-docker images → Run workflow**，保持：
 
 - `version`：留空（自动选择当前最新稳定版）
 - `force`：不勾选
@@ -64,20 +64,20 @@
 本仓库发布到：
 
 ```text
-ghcr.io/chen1362603/cloudflared-docker:<cloudflared-version>
-ghcr.io/chen1362603/cloudflared-docker:latest
+ghcr.io/chen1362603/tunnel-docker:<cloudflared-version>
+ghcr.io/chen1362603/tunnel-docker:latest
 ```
 
 直接拉取当前稳定版：
 
 ```bash
-docker pull ghcr.io/chen1362603/cloudflared-docker:latest
+docker pull ghcr.io/chen1362603/tunnel-docker:latest
 ```
 
 需要固定版本时，把 `latest` 替换为顶部徽章显示的版本号（不含前缀 `v`）：
 
 ```bash
-docker pull ghcr.io/chen1362603/cloudflared-docker:<cloudflared-version>
+docker pull ghcr.io/chen1362603/tunnel-docker:<cloudflared-version>
 ```
 
 镜像路径由仓库名自动生成并转为小写；Fork 后无需修改，会发布到 Fork 自己的命名空间。
@@ -192,7 +192,7 @@ flowchart TD
 ### 查看版本
 
 ```bash
-docker run --rm ghcr.io/chen1362603/cloudflared-docker:latest version
+docker run --rm ghcr.io/chen1362603/tunnel-docker:latest version
 ```
 
 ### 运行 Cloudflare Tunnel
@@ -203,7 +203,7 @@ docker run --rm ghcr.io/chen1362603/cloudflared-docker:latest version
 docker run -d \
   --name cloudflared \
   --restart unless-stopped \
-  ghcr.io/chen1362603/cloudflared-docker:latest \
+  ghcr.io/chen1362603/tunnel-docker:latest \
   tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN"
 ```
 
@@ -217,7 +217,7 @@ docker run -d \
 ```yaml
 services:
   cloudflared:
-    image: ghcr.io/chen1362603/cloudflared-docker:latest
+    image: ghcr.io/chen1362603/tunnel-docker:latest
     container_name: cloudflared
     restart: unless-stopped
     command: tunnel run --token ${CLOUDFLARE_TUNNEL_TOKEN}
@@ -260,7 +260,7 @@ docker buildx build \
   --load \
   --tag cloudflared-local:test \
   --build-arg CLOUDFLARED_VERSION="${VERSION}" \
-  --build-arg SOURCE_REPOSITORY=https://github.com/chen1362603/cloudflared-docker \
+  --build-arg SOURCE_REPOSITORY=https://github.com/chen1362603/tunnel-docker \
   .
 docker run --rm cloudflared-local:test version
 ```
@@ -275,9 +275,9 @@ docker buildx build \
   --pull \
   --platform linux/amd64,linux/arm64,linux/arm/v5,linux/arm/v7,linux/386 \
   --push \
-  --tag "ghcr.io/chen1362603/cloudflared-docker:${VERSION}" \
+  --tag "ghcr.io/chen1362603/tunnel-docker:${VERSION}" \
   --build-arg CLOUDFLARED_VERSION="${VERSION}" \
-  --build-arg SOURCE_REPOSITORY=https://github.com/chen1362603/cloudflared-docker \
+  --build-arg SOURCE_REPOSITORY=https://github.com/chen1362603/tunnel-docker \
   .
 ```
 
@@ -313,8 +313,8 @@ docker buildx build \
 完整的来源、版权和许可证说明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，许可证原文位于 [`third_party/`](third_party/)。每个镜像还会把声明文件放在：
 
 ```text
-/usr/share/doc/cloudflared-docker/LICENSE
-/usr/share/doc/cloudflared-docker/THIRD_PARTY_NOTICES.md
+/usr/share/doc/tunnel-docker/LICENSE
+/usr/share/doc/tunnel-docker/THIRD_PARTY_NOTICES.md
 /usr/share/licenses/third-party/cloudflared/LICENSE
 /usr/share/licenses/third-party/alpine-ca-certificates/MPL-2.0.txt
 /usr/share/licenses/third-party/alpine-ca-certificates/MIT.txt
