@@ -25,7 +25,7 @@
 
 > [!TIP]
 > **想直接使用？** 先到 **Actions → Build tunnel-docker images → Run workflow** 手动运行一次。
-> 之后工作流每 6 小时自动检查上游，发布新版本标签并同步 `latest`，无需再手工操作。
+> 之后工作流每 6 小时自动检查上游，发布新镜像标签、同步 `latest`，并为新的稳定版创建 `v<版本>` Git 标签和 GitHub Release，无需再手工操作。
 
 > [!NOTE]
 > 顶部的 **当前稳定版** 徽章会自动读取上游 Release 并显示最新稳定版本号；下方命令统一使用 `latest`，因此官方发布新版本后不需要修改这份 README。徽章为了可读性会带 `v` 前缀，Docker 标签和手动输入 `version` 时请去掉这个前缀。
@@ -34,7 +34,7 @@
 
 | | 能力 | 说明 |
 | :---: | :--- | :--- |
-| ⚡ | **自动跟随上游** | 直接读取官方 Releases API；上游发布新稳定版后，下一次定时运行自动构建并发布。 |
+| ⚡ | **自动跟随上游** | 直接读取官方 Releases API；上游发布新稳定版后，下一次定时运行自动构建镜像、更新 `latest`，并创建 GitHub Release 与 Git 标签。 |
 | 🧩 | **真·全架构** | `amd64`、`arm64`、`arm/v5`、`arm/v7`、`386` 一次构建，以单个多架构镜像索引交付。 |
 | 🛡️ | **逐资产校验** | 必须找齐全部 5 个 Linux 资产；逐个核对大小与 GitHub 提供的 SHA-256，并生成 SBOM 与 provenance。 |
 | 🪶 | **极简运行时** | 基于 `scratch`，只保留静态二进制、CA 根证书、用户数据和许可证文本；没有 shell、包管理器或自动更新程序。 |
@@ -58,6 +58,8 @@
 
 - `version`：留空（自动选择当前最新稳定版）
 - `force`：不勾选
+
+首次镜像验证成功后，工作流还会自动创建对应的 GitHub Release 与 `v<版本>` Git 标签。
 
 ### ③ 拉取镜像
 
@@ -127,12 +129,14 @@ flowchart TD
     G --> H["📦 推送到 GHCR<br/>版本标签 + latest"]
     H --> I["✅ 校验 OCI 索引<br/>QEMU 逐架构运行 version"]
     I --> J["📋 附带 SBOM 与 provenance"]
+    J --> K["🏷️ 创建 v版本 Git 标签<br/>与 GitHub Release"]
+    D -.-> K
 
     classDef hot fill:#F38020,stroke:#D4600A,color:#ffffff;
     classDef cool fill:#0F172A,stroke:#0F172A,color:#ffffff;
     classDef ok fill:#16A34A,stroke:#15803D,color:#ffffff;
 
-    class A,G,H hot;
+    class A,G,H,K hot;
     class B,E,F cool;
     class D,I,J ok;
 ```
@@ -148,17 +152,31 @@ flowchart TD
 | `:<cloudflared-version>` | 精确锁定某个上游版本；版本号取顶部“当前稳定版”徽章显示的值（去掉前缀 `v`），或任意历史 Release 标签。 |
 | `:latest` | 当前官方最新稳定版的别名，随新稳定版自动前移。 |
 
+### 🏷️ Git 标签与 GitHub Release
+
+每次上游出现新的**最新稳定版**，并且对应多架构镜像验证成功后，工作流会自动：
+
+| 项目 | 规则 |
+| :--- | :--- |
+| Git 标签 | 创建 `v<cloudflared-version>`，例如 `v2026.12.2`，指向执行该次成功构建的提交 |
+| GitHub Release | 使用同一标签，标题为 `cloudflared <version>`，并标记为 Latest |
+| Release Notes | 包含上游 Release 链接、GHCR 镜像、支持平台、校验与测试结果，以及非官方声明 |
+| 幂等性 | Release 已存在时跳过，不修改历史版本；若上次镜像成功但 Release 创建失败，下一次运行会重新验证镜像并补建 |
+
+> [!NOTE]
+> Git 标签使用 `v` 前缀，Docker 镜像标签不带 `v`。例如 Git 标签 `v2026.12.2` 对应镜像标签 `:2026.12.2`。
+
 ### 🎮 触发方式
 
 | 触发 | 行为 |
 | :--- | :--- |
-| `schedule: "17 */6 * * *"` | 每 6 小时调用 GitHub Releases 的 `/releases/latest`，只选择最新**稳定版**，更新版本标签与 `latest`。 |
+| `schedule: "17 */6 * * *"` | 每 6 小时调用 GitHub Releases 的 `/releases/latest`，只选择最新**稳定版**，更新镜像标签与 `latest`，并创建 Git 标签和 GitHub Release。 |
 | 手动 `workflow_dispatch`，`version` 留空 | 与定时触发相同，选择当前最新稳定版。 |
-| 手动指定 `version`，例如顶部徽章显示的版本号（去掉前缀 `v`） | 构建指定且确实存在的官方 Release；只有它恰好是当前最新稳定版时才更新 `latest`。 |
-| 手动勾选 `force` | 即使版本已经完整发布，也重新构建并覆盖标签。 |
+| 手动指定 `version`，例如顶部徽章显示的版本号（去掉前缀 `v`） | 构建指定且确实存在的官方 Release；只有它恰好是当前最新稳定版时才更新 `latest` 并创建 Git 标签与 GitHub Release。 |
+| 手动勾选 `force` | 即使版本已经完整发布，也重新构建并覆盖镜像标签；已存在的 Git 标签与 GitHub Release 保持不变。 |
 
 > [!IMPORTANT]
-> `latest` 只在发布的版本等于官方当前最新稳定版时更新。手动构建旧版本或预发布版本只会生成对应的版本标签，不会移动 `latest`。
+> `latest`、Git 标签和 GitHub Release 只在发布的版本等于官方当前最新稳定版时创建或更新。手动构建旧版本或预发布版本只会生成对应的镜像标签，不会移动 `latest`，也不会创建 Git 标签或 GitHub Release。
 
 版本号完全来自上游 API，不需要在仓库里硬编码或手动维护版本列表。
 
@@ -170,6 +188,7 @@ flowchart TD
 4. 下载官方二进制，按大小与 SHA-256 逐个校验；校验失败的 `.part` 文件会被删除，不会进入构建上下文。
 5. 用 Buildx 一次构建多架构镜像并推送到 GHCR，同时生成 SBOM 和 BuildKit SLSA provenance attestation。
 6. 读取刚推送的 OCI 索引，再次确认 5 个平台全部存在；再用 QEMU 对每个平台实际执行 `cloudflared version`，检查输出包含目标版本号。
+7. 若目标是当前最新稳定版且尚无 Release，则在当前提交创建 `v<版本>` Git 标签与 GitHub Release；已有 Release 不会重复创建或修改。
 
 ## 🐳 镜像内容与运行
 
@@ -365,7 +384,7 @@ Alpine 只出现在构建阶段，用于安装 `ca-certificates` 并提取 CA �
 
 <br/>
 
-- ✅ **25 项 Python 单元测试**全部通过
+- ✅ **27 项 Python 单元测试**全部通过
 - ✅ `actionlint` + ShellCheck 检查工作流通过
 - ✅ `hadolint` 检查 Dockerfile 通过
 - ✅ 使用真实官方 Release 数据，5 个资产的下载、大小与 SHA-256 全部校验通过
