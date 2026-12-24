@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`cloudflared-docker` 是一个**非官方**项目，与 Cloudflare, Inc. 无关联，也未获得其认可或赞助。
+`tunnel-docker` 是一个**非官方**项目，与 Cloudflare, Inc. 无关联，也未获得其认可或赞助。
 本仓库自身的代码以 Apache License 2.0 提供，条款见仓库根目录的 [`LICENSE`](LICENSE)。
 
 下面列出会随本项目构建的镜像一起分发的第三方组件。各组件的版权和许可证归其原作者所有；
@@ -47,8 +47,8 @@ Alpine 的 shell、musl、apk 和其他打包文件不会进入运行时镜像�
 每个由本项目构建的镜像均包含：
 
 ```text
-/usr/share/doc/cloudflared-docker/LICENSE
-/usr/share/doc/cloudflared-docker/THIRD_PARTY_NOTICES.md
+/usr/share/doc/tunnel-docker/LICENSE
+/usr/share/doc/tunnel-docker/THIRD_PARTY_NOTICES.md
 /usr/share/licenses/third-party/cloudflared/LICENSE
 /usr/share/licenses/third-party/alpine-ca-certificates/MPL-2.0.txt
 /usr/share/licenses/third-party/alpine-ca-certificates/MIT.txt
