@@ -330,5 +330,49 @@ class ImageIndexTests(unittest.TestCase):
         release.verify_image_index(self.manifest(), index)
 
 
+class DistributionComplianceTests(unittest.TestCase):
+    def test_license_notices_exist_and_are_copied_into_image(self) -> None:
+        required_text = {
+            "LICENSE": "Apache License",
+            "third_party/cloudflared/LICENSE": "Apache License",
+            "third_party/alpine-ca-certificates/MPL-2.0.txt": "Mozilla Public License Version 2.0",
+            "third_party/alpine-ca-certificates/MIT.txt": "MIT License",
+            "THIRD_PARTY_NOTICES.md": "cloudflared",
+        }
+        for relative_path, marker in required_text.items():
+            path = ROOT / relative_path
+            self.assertTrue(path.is_file(), f"missing required legal file: {relative_path}")
+            self.assertIn(marker, path.read_text(encoding="utf-8"))
+
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn(
+            "COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/cloudflared-docker/",
+            dockerfile,
+        )
+        self.assertIn(
+            "COPY third_party/ /usr/share/licenses/third-party/",
+            dockerfile,
+        )
+
+        notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for installed_path in [
+            "/usr/share/doc/cloudflared-docker/LICENSE",
+            "/usr/share/doc/cloudflared-docker/THIRD_PARTY_NOTICES.md",
+            "/usr/share/licenses/third-party/cloudflared/LICENSE",
+            "/usr/share/licenses/third-party/alpine-ca-certificates/MPL-2.0.txt",
+            "/usr/share/licenses/third-party/alpine-ca-certificates/MIT.txt",
+        ]:
+            self.assertIn(installed_path, notices)
+            if "/third-party/" in installed_path:
+                repo_relative = "third_party/" + installed_path.split("/third-party/", 1)[1]
+                self.assertTrue((ROOT / repo_relative).is_file(), repo_relative)
+
+    def test_root_license_matches_vendored_upstream_license(self) -> None:
+        self.assertEqual(
+            (ROOT / "LICENSE").read_bytes(),
+            (ROOT / "third_party" / "cloudflared" / "LICENSE").read_bytes(),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
