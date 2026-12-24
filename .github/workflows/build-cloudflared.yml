@@ -18,7 +18,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write  # create Git tags and GitHub Releases
   packages: write
 
 concurrency:
@@ -79,6 +79,22 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
+      - name: Check whether the GitHub Release already exists
+        id: github_release
+        if: steps.release.outputs.is_latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git_tag="v${RELEASE_VERSION}"
+          if gh release view "${git_tag}" --repo "${GH_REPO}" >/dev/null 2>&1; then
+            echo "exists=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "exists=false" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
@@ -125,7 +141,9 @@ jobs:
           fi
 
       - name: Set up QEMU for architecture smoke tests
-        if: steps.published.outputs.exists == 'false'
+        if: >-
+          steps.published.outputs.exists == 'false' ||
+          (steps.release.outputs.is_latest == 'true' && steps.github_release.outputs.exists == 'false')
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
 
       - name: Download and verify official binaries
@@ -156,7 +174,9 @@ jobs:
           sbom: true
 
       - name: Smoke test every published architecture
-        if: steps.published.outputs.exists == 'false'
+        if: >-
+          steps.published.outputs.exists == 'false' ||
+          (steps.release.outputs.is_latest == 'true' && steps.github_release.outputs.exists == 'false')
         env:
           IMAGE: ${{ steps.image.outputs.name }}
           RELEASE_TAG: ${{ steps.release.outputs.version }}
@@ -174,6 +194,52 @@ jobs:
             grep -Fq "${RELEASE_TAG}" <<< "${output}"
             echo "::endgroup::"
           done
+
+      - name: Create Git tag and GitHub Release
+        if: steps.release.outputs.is_latest == 'true' && steps.github_release.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          UPSTREAM_URL: ${{ steps.release.outputs.release_url }}
+          IMAGE: ${{ steps.image.outputs.name }}
+          PLATFORMS: ${{ steps.release.outputs.platforms }}
+        run: |
+          set -euo pipefail
+          git_tag="v${RELEASE_VERSION}"
+          notes_file="$(mktemp)"
+          trap 'rm -f "${notes_file}"' EXIT
+          cat > "${notes_file}" <<EOF
+          ## cloudflared ${RELEASE_VERSION}
+
+          基于 Cloudflare 官方 Release 自动构建的多架构镜像已发布。
+
+          ### 镜像
+
+          - \`${IMAGE}:${RELEASE_VERSION}\`
+          - \`${IMAGE}:latest\`
+
+          ### 发布信息
+
+          - 上游版本：<${UPSTREAM_URL}>
+          - 支持平台：\`${PLATFORMS}\`
+          - 全部官方资产的 SHA-256 与大小校验通过
+          - OCI 索引包含全部平台，并通过 QEMU 逐架构 \`cloudflared version\` 冒烟测试
+          - 附带 SBOM 与 BuildKit provenance attestation
+
+          > 这是 \`tunnel-docker\` 的自动发布。本项目为非官方项目，与 Cloudflare, Inc. 无关联，也未获得其认可或赞助。
+          EOF
+          gh release create "${git_tag}" \
+            --repo "${GH_REPO}" \
+            --target "${GITHUB_SHA}" \
+            --title "cloudflared ${RELEASE_VERSION}" \
+            --notes-file "${notes_file}" \
+            --latest
+          {
+            echo "### GitHub Release"
+            echo
+            echo "已创建 Git 标签 \`${git_tag}\` 和 [GitHub Release](https://github.com/${GH_REPO}/releases/tag/${git_tag})。"
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Record published image
         if: steps.published.outputs.exists == 'false'
