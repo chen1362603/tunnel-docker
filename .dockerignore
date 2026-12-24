@@ -1,7 +1,7 @@
 .git
 .github
 tests
-*.md
+README.md
 release.json
 dist/*.part
 dist/**/__pycache__
