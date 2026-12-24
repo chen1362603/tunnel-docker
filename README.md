@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/cloudflare/cloudflared/releases">
-    <img src="https://img.shields.io/github/v/release/cloudflare/cloudflared?style=flat-square&label=upstream%20stable&logo=cloudflare&logoColor=white&color=F38020" alt="Upstream cloudflared stable release">
+    <img src="https://img.shields.io/github/v/release/cloudflare/cloudflared?style=flat-square&label=%E5%BD%93%E5%89%8D%E7%A8%B3%E5%AE%9A%E7%89%88&logo=cloudflare&logoColor=white&color=F38020" alt="当前稳定版：cloudflared 官方最新稳定发布">
   </a>
   <img src="https://img.shields.io/badge/platforms-5%20Linux%20architectures-F38020?style=flat-square&logo=linux&logoColor=white" alt="5 Linux architectures">
   <img src="https://img.shields.io/badge/runtime-scratch%20%C2%B7%20non--root-0F172A?style=flat-square&logo=docker&logoColor=white" alt="scratch runtime, non-root">
@@ -23,6 +23,9 @@
 > [!TIP]
 > **想直接使用？** 先到 **Actions → Build cloudflared images → Run workflow** 手动运行一次。
 > 之后工作流每 6 小时自动检查上游，发布新版本标签并同步 `latest`，无需再手工操作。
+
+> [!NOTE]
+> 顶部的 **当前稳定版** 徽章会自动读取上游 Release 并显示最新稳定版本号；下方命令统一使用 `latest`，因此官方发布新版本后不需要修改这份 README。徽章为了可读性会带 `v` 前缀，Docker 标签和手动输入 `version` 时请去掉这个前缀。
 
 ## ✨ 为什么用这个项目
 
@@ -62,10 +65,16 @@ ghcr.io/chen1362603/cloudflared-docker:<cloudflared-version>
 ghcr.io/chen1362603/cloudflared-docker:latest
 ```
 
-例如当前稳定版为 `2026.12.2`：
+直接拉取当前稳定版：
 
 ```bash
-docker pull ghcr.io/chen1362603/cloudflared-docker:2026.12.2
+docker pull ghcr.io/chen1362603/cloudflared-docker:latest
+```
+
+需要固定版本时，把 `latest` 替换为顶部徽章显示的版本号（不含前缀 `v`）：
+
+```bash
+docker pull ghcr.io/chen1362603/cloudflared-docker:<cloudflared-version>
 ```
 
 镜像路径由仓库名自动生成并转为小写；Fork 后无需修改，会发布到 Fork 自己的命名空间。
@@ -133,7 +142,7 @@ flowchart TD
 
 | 标签 | 含义 |
 | :--- | :--- |
-| `:<cloudflared-version>` | 精确锁定某个上游版本，例如 `:2026.12.2`。 |
+| `:<cloudflared-version>` | 精确锁定某个上游版本；版本号取顶部“当前稳定版”徽章显示的值（去掉前缀 `v`），或任意历史 Release 标签。 |
 | `:latest` | 当前官方最新稳定版的别名，随新稳定版自动前移。 |
 
 ### 🎮 触发方式
@@ -142,7 +151,7 @@ flowchart TD
 | :--- | :--- |
 | `schedule: "17 */6 * * *"` | 每 6 小时调用 GitHub Releases 的 `/releases/latest`，只选择最新**稳定版**，更新版本标签与 `latest`。 |
 | 手动 `workflow_dispatch`，`version` 留空 | 与定时触发相同，选择当前最新稳定版。 |
-| 手动指定 `version`，例如 `2026.12.2` | 构建指定且确实存在的官方 Release；只有它恰好是当前最新稳定版时才更新 `latest`。 |
+| 手动指定 `version`，例如顶部徽章显示的版本号（去掉前缀 `v`） | 构建指定且确实存在的官方 Release；只有它恰好是当前最新稳定版时才更新 `latest`。 |
 | 手动勾选 `force` | 即使版本已经完整发布，也重新构建并覆盖标签。 |
 
 > [!IMPORTANT]
@@ -179,7 +188,7 @@ flowchart TD
 ### 查看版本
 
 ```bash
-docker run --rm ghcr.io/chen1362603/cloudflared-docker:2026.12.2 version
+docker run --rm ghcr.io/chen1362603/cloudflared-docker:latest version
 ```
 
 ### 运行 Cloudflare Tunnel
@@ -194,7 +203,7 @@ docker run -d \
   tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN"
 ```
 
-生产环境建议固定到明确的版本标签（如 `:2026.12.2`），验证后再自行切换版本。
+生产环境建议固定到明确的版本标签，验证后再自行切换版本；版本号以顶部徽章显示的当前稳定版为准，并去掉前缀 `v`。
 
 <details>
 <summary><b>🐋 Docker Compose 示例</b></summary>
@@ -238,11 +247,14 @@ python3 .github/scripts/cloudflared_release.py download \
 本机有 Docker Buildx 时，可以只加载当前主机架构做快速验证：
 
 ```bash
+# 承接上一节：从刚解析出的 release.json 读取最新稳定版本号
+VERSION="$(python3 -c 'import json; print(json.load(open("release.json", encoding="utf-8"))["version"])')"
+
 docker buildx build \
   --platform linux/amd64 \
   --load \
   --tag cloudflared-local:test \
-  --build-arg CLOUDFLARED_VERSION=2026.12.2 \
+  --build-arg CLOUDFLARED_VERSION="${VERSION}" \
   --build-arg SOURCE_REPOSITORY=https://github.com/chen1362603/cloudflared-docker \
   .
 docker run --rm cloudflared-local:test version
@@ -251,11 +263,14 @@ docker run --rm cloudflared-local:test version
 构建并推送完整多架构镜像（需要对应 Registry 的写权限）：
 
 ```bash
+# 如果已在同一终端执行上面的 VERSION 赋值，可跳过这一行
+VERSION="$(python3 -c 'import json; print(json.load(open("release.json", encoding="utf-8"))["version"])')"
+
 docker buildx build \
   --platform linux/amd64,linux/arm64,linux/arm/v5,linux/arm/v7,linux/386 \
   --push \
-  --tag ghcr.io/chen1362603/cloudflared-docker:2026.12.2 \
-  --build-arg CLOUDFLARED_VERSION=2026.12.2 \
+  --tag "ghcr.io/chen1362603/cloudflared-docker:${VERSION}" \
+  --build-arg CLOUDFLARED_VERSION="${VERSION}" \
   --build-arg SOURCE_REPOSITORY=https://github.com/chen1362603/cloudflared-docker \
   .
 ```
@@ -300,6 +315,15 @@ docker buildx build \
 </details>
 
 <details>
+<summary><b>为什么 README 不写死当前版本号？</b></summary>
+
+<br/>
+
+顶部的“当前稳定版”徽章由 shields.io 读取 cloudflared 官方 Release 动态生成。官方发布新稳定版后，徽章会自动显示新版本号（去掉 shields 添加的前缀 `v` 即为 Docker 标签）；镜像命令使用 `latest`，本地构建则从解析出的 `release.json` 读取版本号，因此不会产生过期的文档。
+
+</details>
+
+<details>
 <summary><b>项目经过了哪些验证？</b></summary>
 
 <br/>
@@ -307,7 +331,7 @@ docker buildx build \
 - ✅ **23 项 Python 单元测试**全部通过
 - ✅ `actionlint` + ShellCheck 检查工作流通过
 - ✅ `hadolint` 检查 Dockerfile 通过
-- ✅ 使用真实 `2026.12.2` 发布数据，5 个资产的下载、大小与 SHA-256 全部校验通过
+- ✅ 使用真实官方 Release 数据，5 个资产的下载、大小与 SHA-256 全部校验通过
 - ✅ 官方 ARM 资产确认分别为 `GOARM=5`、`GOARM=7`，全部二进制为 `CGO_ENABLED=0` 静态构建
 
 </details>
