@@ -64,7 +64,7 @@ COPY --from=prepare /out/ /
 
 # Ship the project license, attribution notices, and third-party license texts
 # with every distributed image.
-COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/cloudflared-docker/
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/tunnel-docker/
 COPY third_party/ /usr/share/licenses/third-party/
 
 # Match the upstream image's safe defaults: never self-update in place, and run
