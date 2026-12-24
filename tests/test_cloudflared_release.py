@@ -346,7 +346,7 @@ class DistributionComplianceTests(unittest.TestCase):
 
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn(
-            "COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/cloudflared-docker/",
+            "COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/tunnel-docker/",
             dockerfile,
         )
         self.assertIn(
@@ -356,8 +356,8 @@ class DistributionComplianceTests(unittest.TestCase):
 
         notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
         for installed_path in [
-            "/usr/share/doc/cloudflared-docker/LICENSE",
-            "/usr/share/doc/cloudflared-docker/THIRD_PARTY_NOTICES.md",
+            "/usr/share/doc/tunnel-docker/LICENSE",
+            "/usr/share/doc/tunnel-docker/THIRD_PARTY_NOTICES.md",
             "/usr/share/licenses/third-party/cloudflared/LICENSE",
             "/usr/share/licenses/third-party/alpine-ca-certificates/MPL-2.0.txt",
             "/usr/share/licenses/third-party/alpine-ca-certificates/MIT.txt",
