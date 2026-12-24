@@ -58,9 +58,14 @@ LABEL org.opencontainers.image.title="cloudflared" \
       org.opencontainers.image.source="${SOURCE_REPOSITORY}" \
       org.opencontainers.image.version="${CLOUDFLARED_VERSION}" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="Apache-2.0 AND MPL-2.0 AND MIT"
 
 COPY --from=prepare /out/ /
+
+# Ship the project license, attribution notices, and third-party license texts
+# with every distributed image.
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/cloudflared-docker/
+COPY third_party/ /usr/share/licenses/third-party/
 
 # Match the upstream image's safe defaults: never self-update in place, and run
 # as the numeric non-root UID/GID expected by Kubernetes runAsNonRoot checks.
